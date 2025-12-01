@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>SIMS — User</title>
+  <style>
+    :root{--bg:#f7f7f0;--card:#fff;--accent:#14532d;--muted:#6b7280}
+    html,body{height:100%;margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:var(--accent)}
+    .wrap{max-width:900px;margin:20px auto;padding:16px}
+    .card{background:var(--card);padding:14px;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,0.06);margin-bottom:12px}
+    input{padding:8px;border-radius:8px;border:1px solid #e6e6e6;width:100%;box-sizing:border-box}
+    button{padding:8px 10px;border-radius:8px;border:0;background:var(--accent);color:#fff;cursor:pointer}
+    .muted{color:var(--muted)}
+    .small{font-size:13px}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    @media(max-width:700px){ .grid{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>SIMS — User Portal</h2>
+
+    <!-- Registration -->
+    <section id="regSection" class="card">
+      <h3>Register (first time)</h3>
+      <div class="small muted">Enter full name, phone, ID number and choose a password. Admin will review your registration.</div>
+      <form id="regForm" style="margin-top:10px;display:grid;gap:8px">
+        <input id="r_name" placeholder="Full name" required>
+        <input id="r_phone" placeholder="Phone number" required>
+        <input id="r_id" placeholder="ID number" required>
+        <input id="r_password" placeholder="Password" type="password" required>
+        <button type="submit">Register</button>
+      </form>
+      <div id="regMsg" class="small muted" style="margin-top:8px"></div>
+    </section>
+
+    <!-- Login -->
+    <section id="loginSection" class="card">
+      <h3>Login</h3>
+      <div class="small muted">Use phone number and password after admin approval.</div>
+      <form id="loginForm" style="margin-top:10px;display:grid;gap:8px">
+        <input id="l_phone" placeholder="Phone number" required>
+        <input id="l_password" placeholder="Password" type="password" required>
+        <button type="submit">Login</button>
+      </form>
+      <div id="loginMsg" class="small muted" style="margin-top:8px"></div>
+    </section>
+
+    <!-- User dashboard (after login) -->
+    <section id="dashboard" class="card" style="display:none">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <div>
+          <h3 id="u_name"></h3>
+          <div class="muted small" id="u_details"></div>
+        </div>
+        <div>
+          <button id="logoutBtn" class="ghost">Logout</button>
+        </div>
+      </div>
+
+      <div style="margin-top:10px" id="userContent">
+        <div class="grid">
+          <div class="card">
+            <h4>Profile</h4>
+            <div id="profileArea"></div>
+          </div>
+          <div class="card">
+            <h4>Class</h4>
+            <div id="classArea"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px" class="card">
+          <h4>Attendance</h4>
+          <div id="attendanceArea"></div>
+        </div>
+
+        <div style="margin-top:12px" class="card">
+          <h4>Announcements</h4>
+          <div id="annList"></div>
+        </div>
+      </div>
+    </section>
+
+    <div class="small muted">Visit <a href="https://www.mezmurefnote.com" target="_blank">mezmurefnote.com</a> to access this portal.</div>
+  </div>
+
+<script>
+/* user.html logic */
+/* uses same STORAGE_KEY as admin: sims_demo_state_v1 */
+
+const STORAGE_KEY = 'sims_demo_state_v1';
+
+/* simple hashing (same as admin) */
+function simpleHash(s){ let h=5381; for(let i=0;i<s.length;i++) h = ((h<<5)+h)+s.charCodeAt(i); return 'h'+(h>>>0); }
+
+function loadState(){
+  try{ const raw = localStorage.getItem(STORAGE_KEY); if(!raw) return { users:[], classes:[], attendance:[], announcements:[] }; return JSON.parse(raw); }catch(e){ return { users:[], classes:[], attendance:[], announcements:[] }; }
+}
+function saveState(s){ localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); }
+
+/* UI refs */
+const regForm = document.getElementById('regForm');
+const regMsg = document.getElementById('regMsg');
+const loginForm = document.getElementById('loginForm');
+const loginMsg = document.getElementById('loginMsg');
+const dashboard = document.getElementById('dashboard');
+const u_name = document.getElementById('u_name');
+const u_details = document.getElementById('u_details');
+const profileArea = document.getElementById('profileArea');
+const classArea = document.getElementById('classArea');
+const attendanceArea = document.getElementById('attendanceArea');
+const annList = document.getElementById('annList');
+const logoutBtn = document.getElementById('logoutBtn');
+
+let sessionUser = null;
+
+/* Registration */
+regForm.addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const name = document.getElementById('r_name').value.trim();
+  const phone = document.getElementById('r_phone').value.trim();
+  const idNumber = document.getElementById('r_id').value.trim();
+  const password = document.getElementById('r_password').value;
+  if(!name||!phone||!idNumber||!password){ regMsg.textContent = 'Please fill all fields.'; return; }
+  const state = loadState();
+  // check unique phone or idNumber
+  if(state.users.some(u=>u.phone===phone)){ regMsg.textContent = 'Phone already used.'; return; }
+  if(state.users.some(u=>u.idNumber===idNumber)){ regMsg.textContent = 'ID number already used.'; return; }
+  const id = Math.max(0,...state.users.map(u=>u.id))+1;
+  const newUser = { id, name, phone, idNumber, passwordHash: simpleHash(password), role:'student', status:'pending', memberId:'' };
+  state.users.push(newUser);
+  saveState(state);
+  regMsg.textContent = 'Registered. Wait for admin approval.';
+  regForm.reset();
+});
+
+/* Login */
+loginForm.addEventListener('submit', (e)=>{
+  e.preventDefault();
+  const phone = document.getElementById('l_phone').value.trim();
+  const password = document.getElementById('l_password').value;
+  const state = loadState();
+  const user = state.users.find(u=>u.phone===phone);
+  if(!user){ loginMsg.textContent = 'No account with that phone.'; return; }
+  if(user.status !== 'approved'){ loginMsg.textContent = 'Account not approved yet.'; return; }
+  if(user.passwordHash !== simpleHash(password)){ loginMsg.textContent = 'Incorrect password.'; return; }
+  // success
+  sessionUser = user;
+  showDashboard();
+});
+
+/* show dashboard */
+function showDashboard(){
+  if(!sessionUser) return;
+  document.getElementById('regSection').style.display='none';
+  document.getElementById('loginSection').style.display='none';
+  dashboard.style.display='';
+  u_name.textContent = sessionUser.name;
+  u_details.textContent = 'Member ID: ' + (sessionUser.memberId || 'N/A');
+  renderProfile();
+  renderClass();
+  renderAttendance();
+  renderAnnouncements();
+}
+
+logoutBtn.addEventListener('click', ()=>{
+  sessionUser = null;
+  dashboard.style.display='none';
+  document.getElementById('regSection').style.display='';
+  document.getElementById('loginSection').style.display='';
+});
+
+/* render profile */
+function renderProfile(){
+  profileArea.innerHTML = `<div><strong>Name:</strong> ${sessionUser.name}</div>
+    <div><strong>Phone:</strong> ${sessionUser.phone}</div>
+    <div><strong>ID number:</strong> ${sessionUser.idNumber}</div>
+    <div><strong>Member ID:</strong> ${sessionUser.memberId || 'N/A'}</div>`;
+}
+
+/* render class */
+function renderClass(){
+  const state = loadState();
+  const cls = state.classes.find(c=> (c.students||[]).includes(sessionUser.id) );
+  if(!cls) classArea.innerHTML = '<div class="muted small">You are not assigned to a class yet.</div>';
+  else classArea.innerHTML = `<div><strong>${cls.name}</strong></div><div class="muted small">Teacher ID: ${cls.teacherId || 'N/A'}</div>`;
+}
+
+/* render attendance */
+function renderAttendance(){
+  const state = loadState();
+  const records = state.attendance.filter(a => a.records && a.records.some(r=> r.userId === sessionUser.id ));
+  if(records.length===0) attendanceArea.innerHTML = '<div class="muted small">No attendance records yet.</div>';
+  else {
+    attendanceArea.innerHTML = '';
+    records.forEach(r=>{
+      const has = r.records.find(x=>x.userId===sessionUser.id);
+      const p = el('div'); p.innerHTML = `<div><strong>${r.date}</strong> — ${has && has.present ? 'Present' : 'Absent'}</div>`;
+      attendanceArea.appendChild(p);
+    });
+  }
+}
+
+/* render announcements */
+function renderAnnouncements(){
+  const state = loadState();
+  annList.innerHTML = '';
+  (state.announcements || []).forEach(a=>{
+    const d = document.createElement('div'); d.className='card'; d.innerHTML = `<div><strong>${a.title}</strong> <div class="muted small">${a.date}</div></div><div style="margin-top:6px">${a.body}</div>`;
+    annList.appendChild(d);
+  });
+}
+
+/* helper to create element (used in attendance rendering) */
+function el(t,a={},txt=''){ const e=document.createElement(t); for(const k in a) e.setAttribute(k,a[k]); if(txt) e.textContent = txt; return e; }
+
+/* ensure state exists (on first load) */
+(function ensureState(){
+  const s = loadState();
+  if(!s.users) s.users = [];
+  if(!s.classes) s.classes = [];
+  if(!s.attendance) s.attendance = [];
+  if(!s.announcements) s.announcements = [];
+  saveState(s);
+})();
+
+</script>
+</body>
+</html>

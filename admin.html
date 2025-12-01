@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SIMS — Admin</title>
+  <style>
+    :root{
+      --green-800:#14532d; --green-700:#16a34a; --yellow-50:#FEF9C3; --yellow-500:#FACC15;
+      --bg:#f7f7f0; --muted:#6b7280;
+    }
+    html,body{height:100%;margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--green-800)}
+    .app{min-height:100vh;display:flex;flex-direction:column}
+    header{background:var(--green-800);color:var(--yellow-50);padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+    .container{display:flex;flex:1}
+    aside{width:220px;background:var(--yellow-500);padding:16px;box-sizing:border-box}
+    nav a{display:block;padding:10px;border-radius:8px;color:var(--green-800);font-weight:600;margin-bottom:6px}
+    nav a.active{background:rgba(0,0,0,0.04)}
+    main{flex:1;padding:20px;box-sizing:border-box}
+    .card{background:white;border-radius:10px;padding:14px;box-shadow:0 6px 18px rgba(0,0,0,0.06);margin-bottom:14px}
+    .small{font-size:13px}
+    .muted{color:var(--muted)}
+    .pending-box{border:2px dashed var(--yellow-500);padding:10px;border-radius:8px;margin-bottom:8px}
+    input,select,textarea{padding:8px;border-radius:8px;border:1px solid #e6e6e6;width:100%;box-sizing:border-box}
+    button{padding:8px 10px;border-radius:8px;border:0;background:var(--green-700);color:white;cursor:pointer}
+    button.ghost{background:#f3f4f6;color:var(--green-800);border:1px solid #e6e6e6}
+    button.danger{background:#ef4444}
+    .admin-col{display:none} /* shown only when unlocked */
+    .banner{background:#fff4d6;border:1px solid #f1c40f;padding:10px;border-radius:8px;margin-bottom:12px}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div><strong>SIMS — Admin Dashboard</strong> <span class="muted small">(Admin only)</span></div>
+      <div class="muted small" id="signedInAs">Locked</div>
+    </header>
+
+    <div class="container">
+      <aside>
+        <nav id="nav">
+          <a href="#pending" data-p="pending" class="active">🔔 Pending</a>
+          <a href="#users" data-p="users">👥 All Users</a>
+          <a href="#classes" data-p="classes">🏫 Classes</a>
+          <a href="#attendance" data-p="attendance">📸 Attendance</a>
+          <a href="#announcements" data-p="announcements">📢 Announcements</a>
+          <a href="#settings" data-p="settings">⚙️ Settings</a>
+        </nav>
+        <div style="margin-top:14px">
+          <button id="enterCode">Enter Admin Code</button>
+          <button id="revoke" class="ghost admin-col">Revoke Admin (this device)</button>
+        </div>
+      </aside>
+
+      <main>
+        <div id="lockBanner" class="card banner">
+          <div id="lockMsg">This device is not the Admin Device. To enable full admin controls, click <strong>Enter Admin Code</strong>.</div>
+        </div>
+
+        <!-- Pending -->
+        <section id="page-pending" class="page card">
+          <h3>Pending Registrations</h3>
+          <div id="pendingList" style="margin-top:10px"></div>
+        </section>
+
+        <!-- Users -->
+        <section id="page-users" class="page card" style="display:none">
+          <h3>All Users</h3>
+          <div id="usersList" style="margin-top:10px"></div>
+        </section>
+
+        <!-- Classes -->
+        <section id="page-classes" class="page card" style="display:none">
+          <h3>Classes</h3>
+          <form id="classForm" style="display:flex;gap:8px;margin-bottom:10px">
+            <input id="className" placeholder="Class name">
+            <button type="submit" class="admin-col">Create</button>
+          </form>
+          <div id="classesList"></div>
+        </section>
+
+        <!-- Attendance -->
+        <section id="page-attendance" class="page card" style="display:none">
+          <h3>Attendance</h3>
+          <div class="small muted">Use QR scanning to mark present (admin device only).</div>
+          <div style="margin-top:8px">
+            <select id="attendanceClass"></select>
+            <div style="margin-top:8px">
+              <button id="openScanner" class="admin-col">Open Scanner</button>
+              <button id="saveAttendance" class="admin-col">Save Attendance</button>
+            </div>
+          </div>
+          <div id="attendanceStatus" style="margin-top:10px"></div>
+        </section>
+
+        <!-- Announcements -->
+        <section id="page-announcements" class="page card" style="display:none">
+          <h3>Announcements</h3>
+          <form id="announceForm" style="margin-bottom:10px">
+            <input id="announceTitle" placeholder="Title">
+            <textarea id="announceBody" placeholder="Message" style="margin-top:6px"></textarea>
+            <div style="margin-top:6px"><button type="submit" class="admin-col">Post</button></div>
+          </form>
+          <div id="announceList"></div>
+        </section>
+
+        <!-- Settings -->
+        <section id="page-settings" class="page card" style="display:none">
+          <h3>Settings</h3>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button id="exportData" class="admin-col ghost">Export JSON</button>
+            <button id="resetDemo" class="admin-col ghost">Reset Demo</button>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+<script>
+/* ---------- Config & Secret ---------- */
+/*
+  You gave this exact admin code string — it is required to unlock admin mode
+  Paste the exact text (including leading space and trailing characters) when prompted.
+*/
+const SECRET_ADMIN_CODE = ` function renderUsers(){
+    const pendingList = qs('#pendingList');
+    pendingList.innerHTML = '';
+    const pending =`;
+const ADMIN_FLAG_KEY = 'sims_is_admin_device_v1';
+const STORAGE_KEY = 'sims_demo_state_v1';
+
+/* ---------- Initial demo state ---------- */
+const initialDemoState = {
+  users: [
+    // admin user example (approved)
+    { id: 1, name: 'Admin User', phone: '', idNumber: '', role: 'admin', status: 'approved', memberId: 'ADM-001', passwordHash: '' }
+  ],
+  classes: [],
+  attendance: [],
+  announcements: []
+};
+
+/* ---------- Helpers ---------- */
+function qs(s, c=document){ return c.querySelector(s) }
+function qsa(s, c=document){ return Array.from((c||document).querySelectorAll(s)) }
+function el(t,a={},txt=''){ const e=document.createElement(t); for(const k in a) e.setAttribute(k,a[k]); if(txt) e.textContent=txt; return e }
+
+function loadState(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(!raw) return JSON.parse(JSON.stringify(initialDemoState));
+  try { return JSON.parse(raw); } catch(e){ return JSON.parse(JSON.stringify(initialDemoState)); }
+}
+function saveState(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+/* ---------- Simple hash for passwords (not secure, but ok for demo) ---------- */
+function simpleHash(s){
+  // djb2
+  let h=5381;
+  for(let i=0;i<s.length;i++) h = ((h<<5)+h) + s.charCodeAt(i);
+  return 'h'+(h>>>0);
+}
+
+/* ---------- Admin device flag ---------- */
+function isAdminDevice(){ return localStorage.getItem(ADMIN_FLAG_KEY) === '1' }
+function setAdminDevice(){ localStorage.setItem(ADMIN_FLAG_KEY,'1'); refreshUI(); }
+function clearAdminDevice(){ localStorage.removeItem(ADMIN_FLAG_KEY); refreshUI(); }
+
+/* ---------- State ---------- */
+let state = loadState();
+
+/* ---------- Navigation ---------- */
+const pages = ['pending','users','classes','attendance','announcements','settings'];
+function showPage(p){
+  pages.forEach(x=> qs('#page-'+x).style.display = (x===p ? '' : 'none'));
+  qsa('#nav a').forEach(a=> a.classList.toggle('active', a.dataset.p===p));
+}
+qsa('#nav a').forEach(a=> a.addEventListener('click', e=>{ e.preventDefault(); showPage(a.dataset.p); }));
+
+/* ---------- Render pending list ---------- */
+function renderPending(){
+  const wrap = qs('#pendingList'); wrap.innerHTML='';
+  const pending = state.users.filter(u=>u.status==='pending');
+  if(pending.length===0){
+    wrap.appendChild(el('div',{class:'muted'},'No pending registrations.'));
+    return;
+  }
+  pending.forEach(u=>{
+    const box = el('div',{class:'pending-box'});
+    box.innerHTML = `<div><strong>${u.name}</strong> — ${u.phone} — ID: ${u.idNumber}</div>`;
+    const actions = el('div',{style:'margin-top:8px;display:flex;gap:8px'});
+    const approve = el('button',{},'Approve'); approve.addEventListener('click', ()=> approveUser(u.id));
+    const reject = el('button',{class:'danger'},'Reject'); reject.addEventListener('click', ()=> rejectUser(u.id));
+    actions.appendChild(approve); actions.appendChild(reject);
+    box.appendChild(actions);
+    wrap.appendChild(box);
+  });
+}
+
+/* ---------- Approve / Reject ---------- */
+function approveUser(id){
+  const u = state.users.find(x=>x.id===id);
+  if(!u) return;
+  // assign memberId if missing
+  if(!u.memberId) u.memberId = generateMemberId('student');
+  u.status = 'approved';
+  saveState(); renderPending(); renderUsers(); renderClasses();
+}
+function rejectUser(id){
+  if(!confirm('Reject and delete this registration?')) return;
+  state.users = state.users.filter(x=>x.id!==id);
+  saveState(); renderPending();
+}
+
+/* ---------- Generate member id ---------- */
+function generateMemberId(role){
+  const ids = state.users.filter(u=>u.role===role && u.memberId).map(u=>u.memberId);
+  let max = 0;
+  ids.forEach(id=>{
+    const part = id.split('-')[1];
+    const n = parseInt(part,10);
+    if(!isNaN(n) && n>max) max = n;
+  });
+  const next = String(max+1).padStart(3,'0');
+  const prefix = role==='student' ? 'STU' : role==='teacher' ? 'TCH' : 'ADM';
+  return `${prefix}-${next}`;
+}
+
+/* ---------- Render users (admin view) ---------- */
+function renderUsers(){
+  const wrap = qs('#usersList'); wrap.innerHTML='';
+  if(state.users.length===0){ wrap.appendChild(el('div',{class:'muted'},'No users.')); return; }
+  state.users.forEach(u=>{
+    const r = el('div',{class:'card'},'');
+    r.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${u.name}</strong><div class="muted small">${u.phone} • ${u.idNumber}</div></div><div>${u.status}</div></div>`;
+    const actions = el('div',{style:'margin-top:8px;display:flex;gap:8px'});
+    const edit = el('button',{},'Edit'); edit.addEventListener('click', ()=> editUser(u.id));
+    const del = el('button',{class:'danger'},'Delete'); del.addEventListener('click', ()=> { if(confirm('Delete user?')){ state.users = state.users.filter(x=>x.id!==u.id); saveState(); renderUsers(); }});
+    actions.appendChild(edit); actions.appendChild(del);
+    r.appendChild(actions);
+    wrap.appendChild(r);
+  });
+}
+function editUser(id){
+  const u = state.users.find(x=>x.id===id);
+  if(!u) return;
+  const name = prompt('Full name', u.name); if(name===null) return;
+  const phone = prompt('Phone', u.phone); if(phone===null) return;
+  const idNumber = prompt('ID number', u.idNumber); if(idNumber===null) return;
+  u.name = name; u.phone = phone; u.idNumber = idNumber;
+  saveState(); renderUsers();
+}
+
+/* ---------- Classes ---------- */
+function renderClasses(){
+  const wrap = qs('#classesList'); wrap.innerHTML='';
+  if(state.classes.length===0) wrap.appendChild(el('div',{class:'muted'},'No classes created.'));
+  state.classes.forEach(c=>{
+    const d = el('div',{class:'card'},"");
+    d.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${c.name}</strong></div><div><button class="ghost admin-col">Remove</button></div></div>`;
+    wrap.appendChild(d);
+  });
+  // fill attendance select
+  const sel = qs('#attendanceClass'); sel.innerHTML = '';
+  state.classes.forEach(c=> sel.appendChild(new Option(c.name, c.id)));
+}
+
+/* ---------- Announcements ---------- */
+function renderAnnouncements(){
+  const wrap = qs('#announceList'); wrap.innerHTML='';
+  if(!state.announcements || state.announcements.length===0){ wrap.appendChild(el('div',{class:'muted'},'No announcements.')); return; }
+  state.announcements.forEach(a=>{
+    const d = el('div',{class:'card'}); d.innerHTML = `<div style="display:flex;justify-content:space-between"><div><strong>${a.title}</strong><div class="muted small">${a.date}</div></div></div><div style="margin-top:8px">${a.body}</div>`;
+    wrap.appendChild(d);
+  });
+}
+
+/* ---------- Attendance (admin) ---------- */
+let currentAttendance = [];
+function resetAttendance(){
+  currentAttendance = [];
+  qs('#attendanceStatus').textContent = 'No marks yet.';
+}
+function saveAttendance(){
+  if(!isAdminDevice()){ alert('Only admin device can save attendance.'); return; }
+  if(!currentAttendance.length){ alert('No attendance to save.'); return; }
+  const clsId = qs('#attendanceClass').value;
+  if(!clsId){ alert('Select class'); return; }
+  const today = new Date().toISOString().slice(0,10);
+  state.attendance.push({date: today, classId: Number(clsId), records: currentAttendance});
+  saveState();
+  alert('Attendance saved.');
+}
+
+/* ---------- Registration helper (for admin to add test user if needed) ---------- */
+function addTestUser(u){
+  u.id = Math.max(0,...state.users.map(x=>x.id))+1;
+  state.users.push(u);
+  saveState();
+}
+
+/* ---------- UI wiring & admin unlocking ---------- */
+function refreshUI(){
+  // admin-only columns
+  qsa('.admin-col').forEach(n => n.style.display = isAdminDevice() ? '' : 'none');
+  qs('#lockMsg').innerHTML = isAdminDevice() ? 'This device is the <strong>Admin Device</strong>. Full controls enabled.' : 'This device is not the Admin Device. Click <strong>Enter Admin Code</strong> to enable.';
+  qs('#signedInAs').textContent = isAdminDevice() ? 'Admin device' : 'Locked';
+  qs('#revoke').style.display = isAdminDevice() ? '' : 'none';
+}
+
+/* ---------- Events ---------- */
+qs('#enterCode').addEventListener('click', ()=>{
+  const val = prompt('Enter Admin Code for this device:');
+  if(val===null) return;
+  if(val === SECRET_ADMIN_CODE){
+    setAdminDevice();
+    alert('Device unlocked as Admin.');
+  } else alert('Incorrect code.');
+});
+qs('#revoke').addEventListener('click', ()=> { if(confirm('Revoke admin flag on this device?')) clearAdminDevice(); });
+
+qs('#announceForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  if(!isAdminDevice()){ alert('Only admin device can post announcements.'); return; }
+  const t = qs('#announceTitle').value.trim(); const b = qs('#announceBody').value.trim();
+  if(!t || !b) return alert('Enter title and body.');
+  state.announcements = state.announcements || [];
+  state.announcements.unshift({title:t, body:b, date: new Date().toISOString().slice(0,10)});
+  saveState(); qs('#announceTitle').value=''; qs('#announceBody').value=''; renderAnnouncements();
+});
+
+qs('#classForm').addEventListener('submit', (e)=>{
+  e.preventDefault();
+  if(!isAdminDevice()){ alert('Admin only'); return; }
+  const name = qs('#className').value.trim(); if(!name) return;
+  const id = Math.max(0,...state.classes.map(c=>c.id))+1;
+  state.classes.push({id, name, students: []});
+  qs('#className').value=''; saveState(); renderClasses();
+});
+
+qs('#exportData').addEventListener('click', ()=>{
+  if(!isAdminDevice()){ alert('Admin only'); return; }
+  const a = el('a'); a.href = 'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(state,null,2)); a.download = 'sims-data.json'; document.body.appendChild(a); a.click(); a.remove();
+});
+qs('#resetDemo').addEventListener('click', ()=>{
+  if(!isAdminDevice()){ alert('Admin only'); return; }
+  if(!confirm('Reset demo state?')) return;
+  state = JSON.parse(JSON.stringify(initialDemoState)); saveState(); renderAll();
+});
+qs('#saveAttendance').addEventListener('click', saveAttendance);
+
+/* ---------- Initial render ---------- */
+function renderAll(){
+  renderPending(); renderUsers(); renderClasses(); renderAnnouncements(); resetAttendance();
+  refreshUI();
+}
+
+state = loadState();
+renderAll();
+showPage('pending');
+</script>
+</body>
+</html>
